@@ -1,0 +1,12 @@
+{
+  "name": "git-docs-toolkit",
+  "version": "0.1.0",
+  "kind": "method",
+  "requires": 1,
+  "markers": [
+    "context.md",
+    "docs/requirements/_registry.md",
+    "docs/tests/_registry.md"
+  ],
+  "lint": "docs_lint.py"
+}
