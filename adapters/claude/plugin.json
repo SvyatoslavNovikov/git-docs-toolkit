@@ -1,0 +1,6 @@
+{
+  "name": "git-docs-toolkit",
+  "author": {"name": "git-docs-toolkit"},
+  "version": "0.1.0",
+  "description": "Работа с требованиями и тестами в Git"
+}

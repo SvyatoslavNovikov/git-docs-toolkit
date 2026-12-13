@@ -1,0 +1,37 @@
+{
+  "app-developer": {
+    "description": "Пишет код приложения в репозитории кода (путь `<app>` — из брифа) по утверждённым SR и NFR и кейсам docs/tests: backend, frontend, тесты с ID кейсов PRJ-T-<n>, ADR по указанию оркестратора. Общается только с оркестратором (основной поток), к пользователю не обращается. Мелкие решения реализации принимает сам, решения уровня SR возвращает готовыми с обоснованием через стори. Использовать для любой работы с кодом приложения вместо отдельной сессии; замечания code-reviewer и поправки — тому же агенту через SendMessage. На вход — требования и кейсы по ID, ветка, что не делать. Не коммитит.",
+    "model": "sonnet",
+    "effort": "high"
+  },
+  "code-reviewer": {
+    "tools": "Read, Grep, Glob, Bash, PowerShell",
+    "model": "opus",
+    "effort": "high",
+    "maxTurns": 30
+  },
+  "playwright-runner": {
+    "tools": "Bash, PowerShell, Read, Write, Edit, Glob, Grep",
+    "model": "sonnet",
+    "effort": "medium",
+    "maxTurns": 40
+  },
+  "req-reviewer": {
+    "tools": "Read, Grep, Glob, Bash",
+    "model": "opus",
+    "effort": "high",
+    "maxTurns": 20
+  },
+  "req-writer": {
+    "tools": "Bash, PowerShell, Read, Write, Edit, Glob, Grep",
+    "model": "sonnet",
+    "effort": "medium",
+    "maxTurns": 40
+  },
+  "test-case-author": {
+    "tools": "Bash, PowerShell, Read, Write, Edit, Glob, Grep",
+    "model": "sonnet",
+    "effort": "medium",
+    "maxTurns": 40
+  }
+}

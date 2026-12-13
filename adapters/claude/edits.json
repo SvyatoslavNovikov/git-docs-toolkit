@@ -1,0 +1,26 @@
+{
+  "agents/app-developer.md": [
+    [
+      "Замечания `code-reviewer` приходят повторным запуском этого же агента",
+      "Замечания `code-reviewer` приходят через `SendMessage` при доступности этого инструмента"
+    ]
+  ],
+  "agents/code-reviewer.md": [
+    [
+      "Shell —",
+      "Bash/PowerShell —"
+    ]
+  ],
+  "agents/req-reviewer.md": [
+    [
+      "Shell —",
+      "Bash —"
+    ]
+  ],
+  "skills/meeting-notes/SKILL.md": [
+    [
+      "Длинную расшифровку разбирать по частям",
+      "При разрешённом делегировании длинную расшифровку разбирает `general-purpose` с `model: sonnet`. Иначе разбирать её по частям"
+    ]
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "app-developer": {
+    "model": "grok-4.7[reasoning_effort=medium,fast=false]"
+  },
+  "code-reviewer": {
+    "model": "grok-4.7[reasoning_effort=high,fast=false]"
+  },
+  "playwright-runner": {
+    "model": "grok-4.7[reasoning_effort=low,fast=false]"
+  },
+  "req-reviewer": {
+    "model": "grok-4.7[reasoning_effort=high,fast=false]"
+  },
+  "req-writer": {
+    "model": "grok-4.7-medium"
+  },
+  "test-case-author": {
+    "model": "grok-4.7-medium"
+  }
+}
