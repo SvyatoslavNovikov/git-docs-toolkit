@@ -9,5 +9,11 @@
     "docs/tests/_registry.md"
   ],
   "supports_sync": true,
-  "lint": "docs_lint.py"
+  "lint": "docs_lint.py",
+  "integrations": {
+    "jira": "cli",
+    "confluence": "cli",
+    "testit": "cli",
+    "figma": "claude"
+  }
 }
