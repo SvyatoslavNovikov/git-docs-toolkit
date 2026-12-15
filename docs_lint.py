@@ -28,13 +28,18 @@ docs/requirements/README.md, docs/requirements/TRACEABILITY.md и docs/tests/REA
 Смысл (формулировки, противоречия, покрытие) проверяет агент `req-reviewer`.
 
   python docs_lint.py --root <project> [пути]   проверить всё или только замечания по путям
+  python docs_lint.py --root <project> --sync   обновить данные существующей матрицы
   python docs_lint.py --root <project> --hook   режим хука PostToolUse(Write|Edit): JSON из stdin
 
 Нужен PyYAML (`pip install pyyaml`). Без него CLI завершается с кодом 2, хук молчит.
 """
 from __future__ import annotations
 
+import hashlib
 import json
+import os
+import shutil
+import tempfile
 import re
 import sys
 from dataclasses import dataclass, field
@@ -654,6 +659,156 @@ class Linter:
         return sorted(self.issues, key=lambda i: (rel(i.path), i.line))
 
 
+MATRIX = Path("docs/tests/coverage-matrix.canvas.tsx")
+
+
+def matrix_rows(linter: Linter) -> dict[str, list[dict]]:
+    """One deterministic projection of the validated Markdown sources."""
+    requirements, cases = [], []
+
+    def title(a):
+        value = a.fm.get("title", a.stem)
+        if not isinstance(value, str):
+            raise ValueError(f"{a.id}: title должен быть строкой")
+        return value
+
+    for a in sorted(linter.arts, key=lambda a: a.num):
+        status = a.fm["status"]
+        if a.type == "test-case":
+            cases.append(dict(id=a.id, title=title(a), status=status,
+                              verifies=sorted(linter.links_of(a, "verifies"))))
+        elif a.type in SPEC and status not in ("canceled", "superseded"):
+            parent = linter.by_id[a.fm["parent"]]
+            # Canvas groups an epic-level NFR by its actual parent, never a made-up story.
+            epic = parent if parent.type == "epic" else linter.by_id[parent.fm["parent"]]
+            if "priority" not in a.fm or "priority" not in parent.fm:
+                raise ValueError(f"{a.id}: для матрицы нужен priority требования и родителя")
+            requirements.append(dict(id=a.id, type=a.type, title=title(a), status=status,
+                                     priority=a.fm["priority"], epicId=epic.id, epicTitle=title(epic),
+                                     storyId=parent.id, storyTitle=title(parent),
+                                     storyPriority=parent.fm["priority"]))
+    return {"REQUIREMENTS": requirements, "TESTS": cases}
+
+
+def matrix_block(text: str, name: str, kind: str) -> tuple[int, int, list]:
+    pattern = rf"^const[ \t]+{name}\s*:\s*{kind}\[\]\s*=\s*"
+    matches = list(re.finditer(pattern, text, re.MULTILINE))
+    if len(matches) != 1:
+        raise ValueError(f"ожидалось одно объявление {name}: {kind}[]")
+    start = matches[0].end()
+    try:
+        rows, end = json.JSONDecoder().raw_decode(text, start)
+    except json.JSONDecodeError as err:
+        raise ValueError(f"{name}: ожидается массив JSON, строка {err.lineno}") from err
+    if not isinstance(rows, list) or not re.match(r"[ \t]*;", text[end:]):
+        raise ValueError(f"{name}: неизвестный формат массива")
+    return start, end, rows
+
+
+def matrix_diff(actual: list, expected: list, fields: set[str]) -> list[str]:
+    indexed = {}
+    for row in actual:
+        if not isinstance(row, dict) or not isinstance(row.get("id"), str):
+            raise ValueError("в снимке есть строка без строкового id")
+        key = row["id"]
+        if set(row) - fields:
+            raise ValueError(f"{key}: дополнительные поля снимка требуют ручной сверки")
+        if key in indexed:
+            raise ValueError(f"повторяющийся id в матрице: {key}")
+        indexed[key] = row
+    changes = []
+    for row in expected:
+        key = row["id"]
+        old = indexed.pop(key, None)
+        if old is None:
+            changes.append(f"нет {key}")
+        elif old != row:
+            changed = sorted(k for k in old.keys() | row.keys() if k not in old or k not in row or old[k] != row[k])
+            changes.append(f"{key}: отличаются {', '.join(changed)}")
+    changes.extend(f"лишний {key}" for key in sorted(indexed))
+    return changes
+
+
+def matrix_inputs() -> dict[Path, bytes]:
+    """Fingerprint all Markdown used by the linter, including catalogs and registries."""
+    result = {}
+    canvas = ROOT / MATRIX
+    if canvas.is_symlink() or canvas.resolve() != canvas:
+        raise ValueError("неожиданная ссылка на матрицу")
+    if canvas.is_file():
+        result[canvas] = hashlib.sha256(canvas.read_bytes()).digest()
+    for folder in ("requirements", "tests"):
+        for path in (ROOT / "docs" / folder).rglob("*.md"):
+            if path.resolve(strict=True) != path:
+                raise ValueError("ссылка в исходных данных матрицы")
+            result[path] = hashlib.sha256(path.read_bytes()).digest()
+    return result
+
+
+def write_matrix(path: Path, source: bytes, updated: bytes, inputs: dict[Path, bytes]) -> None:
+    # Serialize cooperating writers and reject edits observed since the initial scan.
+    lock = path.with_suffix(path.suffix + ".lock")
+    try:
+        handle = lock.open("xb")
+    except FileExistsError as err:
+        raise ValueError("матрица занята, проверьте наличие другого исполнителя") from err
+    try:
+        with handle, tempfile.TemporaryDirectory(dir=path.parent) as temp:
+            staged = Path(temp) / path.name
+            staged.write_bytes(updated)
+            shutil.copymode(path, staged)
+            if (inputs != matrix_inputs() or path.resolve(strict=True) != path
+                    or path.read_bytes() != source):
+                raise ValueError("исходники или матрица изменились во время проверки, повторите сверку")
+            os.replace(staged, path)
+    finally:
+        lock.unlink()
+
+
+def check_matrix(linter: Linter, inputs: dict[Path, bytes] | None = None) -> list[Issue]:
+    path = ROOT / MATRIX
+    if not path.exists() and not path.is_symlink():
+        if inputs is not None:
+            return [Issue(path, 1, "error", "нет матрицы для обновления")]
+        return []
+    try:
+        if path.resolve(strict=True) != path:
+            raise ValueError("неожиданная ссылка на матрицу")
+        source = path.read_bytes()
+        text = source.decode("utf-8")
+        rows = matrix_rows(linter)
+        status_type = re.search(r"^type ReqStatus\s*=([^;]+);", text, re.MULTILINE)
+        if (status_type and "in-progress" not in status_type[1]
+                and any(row["status"] == "in-progress" for row in rows["REQUIREMENTS"])):
+            raise ValueError("тип ReqStatus в Canvas не поддерживает in-progress, обновите шаблон")
+        issues, edits = [], []
+        schema = {
+            "REQUIREMENTS": ("Requirement", {"id", "type", "title", "status", "priority", "epicId",
+                                             "epicTitle", "storyId", "storyTitle", "storyPriority"}),
+            "TESTS": ("TestCase", {"id", "title", "status", "verifies"}),
+        }
+        for name, (kind, fields) in schema.items():
+            start, end, old = matrix_block(text, name, kind)
+            changes = matrix_diff(old, rows[name], fields)
+            if not changes:
+                continue
+            line = text.count("\n", 0, start) + 1
+            issues.append(Issue(path, line, "error", f"{name}: " + "; ".join(changes)))
+            body = json.dumps(rows[name], ensure_ascii=False, indent=2)
+            if "\r\n" in text:
+                body = body.replace("\n", "\r\n")
+            edits.append((start, end, body))
+        if inputs is None or not edits:
+            return issues
+        for start, end, body in sorted(edits, reverse=True):
+            text = text[:start] + body + text[end:]
+        write_matrix(path, source, text.encode("utf-8"), inputs)
+        print(f"Обновлена матрица: {len(rows['REQUIREMENTS'])} SR/NFR, {len(rows['TESTS'])} кейсов")
+        return []
+    except (OSError, ValueError, KeyError, RuntimeError) as err:
+        return [Issue(path, 1, "error", f"не удалось сверить матрицу: {err}")]
+
+
 def under(path: Path, roots: list[Path]) -> bool:
     resolved = path.resolve()
     return any(resolved == r or r in resolved.parents for r in roots)
@@ -689,20 +844,34 @@ def hook() -> int:
 def main(argv: list[str]) -> int:
     global ROOT
     if len(argv) < 2 or argv[0] != "--root":
-        print("Usage: docs_lint.py --root <project> [paths | --hook]", file=sys.stderr)
+        print("Usage: docs_lint.py --root <project> [paths | --hook | --sync]", file=sys.stderr)
         return 2
     ROOT = Path(argv[1]).resolve()
     if not all((ROOT / "docs" / space / "_registry.md").is_file() for space in ("requirements", "tests")):
         print("Missing documentation registries", file=sys.stderr)
         return 2
     argv = argv[2:]
-    if argv[:1] == ["--hook"]:
+    if argv == ["--hook"]:
         return hook()
     sys.stdout.reconfigure(encoding="utf-8")
     if yaml is None:
         print("docs_lint: нужен PyYAML — pip install pyyaml", file=sys.stderr)
         return 2
-    issues = Linter().run()
+    sync = argv == ["--sync"]
+    if sync:
+        argv = []
+    if any(arg.startswith("--") for arg in argv):
+        print("Use --sync alone without path filters", file=sys.stderr)
+        return 2
+    try:
+        inputs = matrix_inputs() if sync else None
+        linter = Linter()
+        issues = linter.run()
+        if not any(issue.level == "error" for issue in issues):
+            issues.extend(check_matrix(linter, inputs))
+    except (OSError, ValueError, RuntimeError) as err:
+        print(f"docs_lint: {err}", file=sys.stderr)
+        return 2
     if argv:
         roots = [(ROOT / p).resolve() for p in argv]
         if any(not p.is_relative_to(ROOT) or not p.exists() for p in roots):

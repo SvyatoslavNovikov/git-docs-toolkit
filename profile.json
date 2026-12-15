@@ -8,5 +8,6 @@
     "docs/requirements/_registry.md",
     "docs/tests/_registry.md"
   ],
+  "supports_sync": true,
   "lint": "docs_lint.py"
 }
