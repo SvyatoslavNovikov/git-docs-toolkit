@@ -2,6 +2,7 @@
   "name": "git-docs-toolkit",
   "version": "0.1.0",
   "kind": "method",
+  "codex_roles": true,
   "requires": 1,
   "markers": [
     "context.md",

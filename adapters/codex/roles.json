@@ -1,0 +1,8 @@
+{
+  "req-writer": {"model": "gpt-6.2-sol", "effort": "medium", "complex": "high"},
+  "req-reviewer": {"model": "gpt-6.3-astra", "effort": "high", "complex": "xhigh"},
+  "test-case-author": {"model": "gpt-6.2-sol", "effort": "high", "complex": "xhigh"},
+  "app-developer": {"model": "gpt-6.2-sol", "effort": "high", "complex": "xhigh"},
+  "code-reviewer": {"model": "gpt-6.3-astra", "effort": "high", "complex": "xhigh"},
+  "playwright-runner": {"model": "gpt-6.1-terra", "effort": "medium", "complex": "high"}
+}

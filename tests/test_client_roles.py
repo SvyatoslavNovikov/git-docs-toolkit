@@ -49,6 +49,18 @@ class RoleTests(unittest.TestCase):
             self.assertIn(heading, instruction)
             self.assertIn("SETUP.md", instruction)
 
+    def test_codex_roles_and_dispatch(self):
+        roles = read(ROOT / "adapters/codex/roles.json")
+        self.assertEqual(set(roles), {p.stem for p in (ROOT / "plugin/agents").glob("*.md")})
+        self.assertTrue(read(ROOT / "profile.json")["codex_roles"])
+        self.assertIn("adapters/codex/dispatch.md", (ROOT / "SETUP.md").read_text(encoding="utf-8"))
+        instructions = (ROOT / "adapters/codex/dispatch.md").read_text(encoding="utf-8")
+        for marker in ("codex-role", "--complex", "researcher", "validator",
+                       "model_reasoning_effort", "наследован", "ревью"):
+            self.assertIn(marker, instructions)
+        for role in ("code-reviewer", "req-reviewer"):
+            self.assertEqual(roles[role], {"model": "gpt-6.3-astra", "effort": "high", "complex": "xhigh"})
+
     def test_skill_headers(self):
         for name in ("handoff", "bug-report", "meeting-notes", "regression-report", "git-docs"):
             path = ROOT / "plugin/skills" / name / "SKILL.md"
