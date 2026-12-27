@@ -37,6 +37,18 @@ class RoleTests(unittest.TestCase):
                     self.assertEqual(body.count(old), 1)
                     self.assertTrue(new)
 
+    def test_orchestration_routes_match_available_roles(self):
+        setup = (ROOT / "SETUP.md").read_text(encoding="utf-8")
+        heading = "Автоматическая оркестрация"
+        section = setup.split("## " + heading + "\n", 1)[1].split("\n## ", 1)[0]
+        roles = {line.split("`")[1] for line in section.splitlines()
+                 if line.startswith("| ") and "| `" in line}
+        self.assertEqual(roles, {p.stem for p in (ROOT / "plugin/agents").glob("*.md")})
+        for rel in ("rules/session.md", "plugin/skills/git-docs/SKILL.md"):
+            instruction = (ROOT / rel).read_text(encoding="utf-8")
+            self.assertIn(heading, instruction)
+            self.assertIn("SETUP.md", instruction)
+
     def test_skill_headers(self):
         for name in ("handoff", "bug-report", "meeting-notes", "regression-report", "git-docs"):
             path = ROOT / "plugin/skills" / name / "SKILL.md"
